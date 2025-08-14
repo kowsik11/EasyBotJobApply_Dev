@@ -1,163 +1,257 @@
-# utils.py  – unchanged, included here for completeness
-import math, time, os, constants, config
-from typing import List
-from selenium import webdriver
+# === utils.py ===
+import os
+from datetime import datetime
+from urllib.parse import urlencode
 
+import config
+import constants
 
-def chromeBrowserOptions() -> webdriver.ChromeOptions:
-    opts = webdriver.ChromeOptions()
-    opts.add_argument("--no-sandbox")
-    opts.add_argument("--ignore-certificate-errors")
-    opts.add_argument("--disable-extensions")
-    opts.add_argument("--disable-gpu")
-    opts.add_argument("--log-level=3")
-    opts.add_argument("--disable-dev-shm-usage")
-    opts.add_argument("--start-maximized")
-    opts.add_argument("--disable-blink-features")
-    opts.add_argument("--disable-blink-features=AutomationControlled")
-    opts.add_experimental_option("useAutomationExtension", False)
-    opts.add_experimental_option("excludeSwitches", ["enable-automation"])
+# -------- pretty printers ----------
+def prYellow(msg): print(f"\033[93m{msg}\033[0m")
+def prGreen(msg):  print(f"\033[92m{msg}\033[0m")
+def prCyan(msg):   print(f"\033[96m{msg}\033[0m")
+def prRed(msg):    print(f"\033[91m{msg}\033[0m")
 
-    if config.headless:
-        opts.add_argument("--headless=new")
-
-    if config.chromeProfilePath:
-        base = config.chromeProfilePath.rsplit("/", 1)[0]
-        prof = config.chromeProfilePath.rsplit("/", 1)[1]
-        opts.add_argument(f"--user-data-dir={base}")
-        opts.add_argument(f"--profile-directory={prof}")
-    else:
-        opts.add_argument("--incognito")
-    return opts
-
-
-def prRed(txt):    print(f"\033[91m{txt}\033[0m")
-def prGreen(txt):  print(f"\033[92m{txt}\033[0m")
-def prYellow(txt): print(f"\033[93m{txt}\033[0m")
-
-
-def getUrlDataFile() -> List[str]:
-    try:
-        with open("data/urlData.txt", encoding="utf-8") as fh:
-            return [ln.strip() for ln in fh if ln.strip()]
-    except FileNotFoundError:
-        prRed("❌  data/urlData.txt not found – run the bot once to create it.")
-        return []
-
-
-def jobsToPages(num_of_jobs: str) -> int:
-    if " " in num_of_jobs:
-        total = int(num_of_jobs.split(" ")[0].replace(",", ""))
-        pages = math.ceil(total / constants.jobsPerPage)
-        return min(pages, 40)
-    try:
-        return int(num_of_jobs)
-    except ValueError:
-        return 1
-
-
-def urlToKeywords(url: str) -> List[str]:
-    kw  = url.split("keywords=")[1].split("&")[0]
-    loc = url.split("location=")[1].split("&")[0]
-    return [kw, loc]
-
-
+# -------- results logging ----------
 def writeResults(line: str):
     os.makedirs("data", exist_ok=True)
-    fname = time.strftime("Applied Jobs DATA - %Y%m%d.txt")
-    header = (
-        "---- Applied Jobs Data ---- created at: "
-        + time.strftime("%Y-%m-%d %H:%M")
-        + "\n---- Number | Job | Company | Location | Result\n"
-    )
-    if not os.path.exists(f"data/{fname}"):
-        with open(f"data/{fname}", "w", encoding="utf-8") as fh:
-            fh.write(header)
-    with open(f"data/{fname}", "a", encoding="utf-8") as fh:
-        fh.write(line + "\n")
+    path = os.path.join("data", "results.txt")
+    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(f"[{ts}] {line}\n")
+
+def donate(_self=None):
+    # Placeholder hook
+    prGreen("🙏 Thanks for using EasyApply — consider starring your repo!")
+
+# -------- LinkedIn search URL builder ----------
+# Map for date posted param (f_TPR)
+_TPR = {
+    "any": None,
+    "past_24_hours": "r86400",
+    "past_week": "r604800",
+    "past_month": "r2592000",
+}
+
+def build_search_url(keywords: str, location: str, date_posted: str = "any") -> str:
+    """
+    Build a simple LinkedIn job search URL using keywords + location + date posted.
+    (We intentionally keep filters minimal to stay robust.)
+    """
+    params = {
+        "keywords": keywords,
+        "location": location,
+    }
+    tpr = _TPR.get((date_posted or "any").lower())
+    if tpr:
+        params["f_TPR"] = tpr
+    return "https://www.linkedin.com/jobs/search/?" + urlencode(params)
+
+def build_search_urls(keywords_list, locations_list, date_posted):
+    urls = []
+    for kw in keywords_list:
+        for loc in locations_list:
+            urls.append(build_search_url(kw, loc, date_posted))
+    return urls
 
 
-def donate(driver_holder):
-    prYellow("If the project helped you, consider buying me a coffee ☕")
-    try:
-        driver_holder.driver.execute_script("window.open('https://www.automated-bots.com/');")
-    except Exception:
-        pass
 
 
-class LinkedinUrlGenerate:
-    def generateUrlLinks(self) -> List[str]:
-        links = []
-        for loc in config.location:
-            for kw in config.keywords:
-                parts = [
-                    constants.linkJobUrl,
-                    "?f_AL=true",
-                    "&keywords=" + kw,
-                    self.jobType(),
-                    self.remote(),
-                    self.checkJobLocation(loc),
-                    self.jobExp(),
-                    self.datePosted(),
-                    self.salary(),
-                    self.sortBy(),
-                ]
-                links.append("".join(parts))
-        return links
 
-    def checkJobLocation(self, loc: str) -> str:
-        geo = {
-            "asia":         "102393603",
-            "europe":       "100506914",
-            "northamerica": "102221843",
-            "southamerica": "104514572",
-            "australia":    "101452733",
-            "africa":       "103537801",
-        }
-        return f"&location={loc}&geoId={geo.get(loc.lower(),'')}"
 
-    def jobExp(self) -> str:
-        mapping = {
-            "Internship":       "1",
-            "Entry level":      "2",
-            "Associate":        "3",
-            "Mid-Senior level": "4",
-            "Director":         "5",
-            "Executive":        "6",
-        }
-        ids = [mapping[e] for e in config.experienceLevels if e in mapping]
-        return "&f_E=" + "%2C".join(ids) if ids else ""
 
-    def datePosted(self) -> str:
-        mapping = {
-            "Any Time":        "",
-            "Past Month":      "&f_TPR=r2592000&",
-            "Past Week":       "&f_TPR=r604800&",
-            "Past 24 hours":   "&f_TPR=r86400&",
-        }
-        return mapping.get(config.datePosted[0], "")
 
-    def jobType(self) -> str:
-        mapping = {
-            "Full-time":  "F", "Part-time": "P", "Contract": "C",
-            "Temporary":  "T", "Volunteer": "V", "Intership": "I",
-            "Other":      "O",
-        }
-        ids = [mapping[t] for t in config.jobType if t in mapping]
-        return "&f_JT=" + "%2C".join(ids) + "&" if ids else ""
 
-    def remote(self) -> str:
-        mapping = {"On-site": "1", "Remote": "2", "Hybrid": "3"}
-        ids = [mapping[r] for r in config.remote if r in mapping]
-        return "f_WT=" + "%2C".join(ids) if ids else ""
 
-    def salary(self) -> str:
-        mapping = {
-            "$40,000+": "1", "$60,000+": "2", "$80,000+": "3",
-            "$100,000+": "4", "$120,000+": "5", "$140,000+": "6",
-            "$160,000+": "7", "$180,000+": "8", "$200,000+": "9",
-        }
-        return f"f_SB2={mapping.get(config.salary[0],'')}&" if config.salary else ""
+# # utils.py  – unchanged, included here for completeness
+# import math, time, os, constants, config
+# from typing import List
+# from selenium import webdriver
 
-    def sortBy(self) -> str:
-        return "sortBy=DD" if config.sort[0] == "Recent" else "sortBy=R"
+
+# def chromeBrowserOptions() -> webdriver.ChromeOptions:
+#     opts = webdriver.ChromeOptions()
+#     opts.add_argument("--no-sandbox")
+#     opts.add_argument("--ignore-certificate-errors")
+#     opts.add_argument("--disable-extensions")
+#     opts.add_argument("--disable-gpu")
+#     opts.add_argument("--log-level=3")
+#     opts.add_argument("--disable-dev-shm-usage")
+#     opts.add_argument("--start-maximized")
+#     opts.add_argument("--disable-blink-features")
+#     opts.add_argument("--disable-blink-features=AutomationControlled")
+#     opts.add_experimental_option("useAutomationExtension", False)
+#     opts.add_experimental_option("excludeSwitches", ["enable-automation"])
+
+#     if config.headless:
+#         opts.add_argument("--headless=new")
+
+#     if config.chromeProfilePath:
+#         base = config.chromeProfilePath.rsplit("/", 1)[0]
+#         prof = config.chromeProfilePath.rsplit("/", 1)[1]
+#         opts.add_argument(f"--user-data-dir={base}")
+#         opts.add_argument(f"--profile-directory={prof}")
+#     else:
+#         opts.add_argument("--incognito")
+#     return opts
+
+
+# def prRed(txt):    print(f"\033[91m{txt}\033[0m")
+# def prGreen(txt):  print(f"\033[92m{txt}\033[0m")
+# def prYellow(txt): print(f"\033[93m{txt}\033[0m")
+
+
+# def getUrlDataFile() -> List[str]:
+#     try:
+#         with open("data/urlData.txt", encoding="utf-8") as fh:
+#             return [ln.strip() for ln in fh if ln.strip()]
+#     except FileNotFoundError:
+#         prRed("❌  data/urlData.txt not found – run the bot once to create it.")
+#         return []
+
+
+# def jobsToPages(num_of_jobs: str) -> int:
+#     if " " in num_of_jobs:
+#         total = int(num_of_jobs.split(" ")[0].replace(",", ""))
+#         pages = math.ceil(total / constants.jobsPerPage)
+#         return min(pages, 40)
+#     try:
+#         return int(num_of_jobs)
+#     except ValueError:
+#         return 1
+
+
+# def urlToKeywords(url: str) -> List[str]:
+#     kw  = url.split("keywords=")[1].split("&")[0]
+#     loc = url.split("location=")[1].split("&")[0]
+#     return [kw, loc]
+
+
+# def writeResults(line: str):
+#     os.makedirs("data", exist_ok=True)
+#     fname = time.strftime("Applied Jobs DATA - %Y%m%d.txt")
+#     header = (
+#         "---- Applied Jobs Data ---- created at: "
+#         + time.strftime("%Y-%m-%d %H:%M")
+#         + "\n---- Number | Job | Company | Location | Result\n"
+#     )
+#     if not os.path.exists(f"data/{fname}"):
+#         with open(f"data/{fname}", "w", encoding="utf-8") as fh:
+#             fh.write(header)
+#     with open(f"data/{fname}", "a", encoding="utf-8") as fh:
+#         fh.write(line + "\n")
+
+
+# def donate(driver_holder):
+#     prYellow("If the project helped you, consider buying me a coffee ☕")
+#     try:
+#         driver_holder.driver.execute_script("window.open('https://www.automated-bots.com/');")
+#     except Exception:
+#         pass
+
+
+# class LinkedinUrlGenerate:
+#     def generateUrlLinks(self) -> List[str]:
+#         links = []
+#         for loc in config.location:
+#             for kw in config.keywords:
+#                 parts = [
+#                     constants.linkJobUrl,
+#                     "?f_AL=true",
+#                     "&keywords=" + kw,
+#                     self.jobType(),
+#                     self.remote(),
+#                     self.checkJobLocation(loc),
+#                     self.jobExp(),
+#                     self.datePosted(),
+#                     self.salary(),
+#                     self.sortBy(),
+#                 ]
+#                 links.append("".join(parts))
+#         return links
+
+#     def checkJobLocation(self, loc: str) -> str:
+#         geo = {
+#             "asia":         "102393603",
+#             "europe":       "100506914",
+#             "northamerica": "102221843",
+#             "southamerica": "104514572",
+#             "australia":    "101452733",
+#             "africa":       "103537801",
+#         }
+#         return f"&location={loc}&geoId={geo.get(loc.lower(),'')}"
+
+#     def jobExp(self) -> str:
+#         mapping = {
+#             "Internship":       "1",
+#             "Entry level":      "2",
+#             "Associate":        "3",
+#             "Mid-Senior level": "4",
+#             "Director":         "5",
+#             "Executive":        "6",
+#         }
+#         ids = [mapping[e] for e in config.experienceLevels if e in mapping]
+#         return "&f_E=" + "%2C".join(ids) if ids else ""
+
+#     def datePosted(self) -> str:
+#         mapping = {
+#             "Any Time":        "",
+#             "Past Month":      "&f_TPR=r2592000&",
+#             "Past Week":       "&f_TPR=r604800&",
+#             "Past 24 hours":   "&f_TPR=r86400&",
+#         }
+#         return mapping.get(config.datePosted[0], "")
+
+#     def jobType(self) -> str:
+#         mapping = {
+#             "Full-time":  "F", "Part-time": "P", "Contract": "C",
+#             "Temporary":  "T", "Volunteer": "V", "Intership": "I",
+#             "Other":      "O",
+#         }
+#         ids = [mapping[t] for t in config.jobType if t in mapping]
+#         return "&f_JT=" + "%2C".join(ids) + "&" if ids else ""
+
+#     def remote(self) -> str:
+#         mapping = {"On-site": "1", "Remote": "2", "Hybrid": "3"}
+#         ids = [mapping[r] for r in config.remote if r in mapping]
+#         return "f_WT=" + "%2C".join(ids) if ids else ""
+
+#     def salary(self) -> str:
+#         mapping = {
+#             "$40,000+": "1", "$60,000+": "2", "$80,000+": "3",
+#             "$100,000+": "4", "$120,000+": "5", "$140,000+": "6",
+#             "$160,000+": "7", "$180,000+": "8", "$200,000+": "9",
+#         }
+#         return f"f_SB2={mapping.get(config.salary[0],'')}&" if config.salary else ""
+
+#     def sortBy(self) -> str:
+#         return "sortBy=DD" if config.sort[0] == "Recent" else "sortBy=R"
+
+# def _default_for(label: str, field_type: str = ""):
+#     label = label.lower()
+    
+#     # 1️⃣ CTC / Salary logic
+#     if "expected" in label and ("ctc" in label or "salary" in label):
+#         return "700000"  # or "7 LPA"
+#     if "current" in label and ("ctc" in label or "salary" in label):
+#         return "600000"  # or "6 LPA"
+
+#     # 2️⃣ Relocation / Residing logic
+#     if "relocate" in label or "bengaluru" or "hyderabad" or "chennai" in label or "willing to relocate" in label:
+#         return "Yes"
+
+#     # 3️⃣ Experience logic
+#     if "years of experience" in label:
+#         return "2"
+
+#     # 4️⃣ Notice Period logic
+#     if "notice" in label:
+#         return "Immediate"  # or "Within 7 days"
+
+#     # 5️⃣ Fallbacks
+#     if field_type == "number":
+#         return "0"
+#     if field_type == "text" or field_type == "textarea":
+#         return "N/A"
+    
+#     return None

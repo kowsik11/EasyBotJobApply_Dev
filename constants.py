@@ -11,7 +11,7 @@ fast = 2
 medium = 3
 slow = 5 
 
-botSpeed = slow
+botSpeed = 2.0
 
 # Webdriver Elements 
 jobsPageUrl = "https://www.linkedin.com/jobs"

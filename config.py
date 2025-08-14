@@ -6,6 +6,53 @@ browser = ["Chrome"]
 # Linkedin credentials
 email = "kowsikperumalla@gmail.com"
 password = "PCLsmk@1611252"
+preferredCv = 1
+
+# Run style
+RUN_FOREVER = True                      # keep sweeping until Ctrl+C
+SWEEP_INTERVAL_MINUTES = 10             # wait between full sweeps
+PERSIST_SEEN_IDS = True                 # remember visited jobs across restarts
+SEEN_IDS_FILE = "data/seen_job_ids.txt"
+
+# Your job search preferences
+# Add as many keywords/locations as you like.
+SEARCH_KEYWORDS = [
+    "data analyst",
+    "software developer",
+    "software engineer",
+    "devops",
+    "cybersecurity",
+    "artificial intelligence",
+]
+SEARCH_LOCATIONS = [
+    "Bengaluru, Karnataka, India",
+    "Hyderabad, Telangana, India",
+    "Mumbai, Maharashtra, India",
+    "Chennai, Tamil Nadu, India",
+]
+
+# Date posted filter: "any" | "past_24_hours" | "past_week" | "past_month"
+DATE_POSTED = "past_week"
+
+# (Optional) Page size; LinkedIn usually uses 25
+JOBS_PER_PAGE = 25
+
+# Small human-like wait between page loads
+BOT_SPEED_SECONDS = 2.0
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 #PRO FEATURE - Optional! run browser in headless mode, no browser screen will be shown it will work in background.
 headless = False
